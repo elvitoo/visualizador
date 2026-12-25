@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<title>Visualizador de partículas</title>
+<meta name="claude:search" content="Visualizador musical de partículas en 3D, en español. Miles de puntos de luz forman trece figuras, como galaxia, corazón, árbol, planeta, mariposa o ecualizador, con estelas y caleidoscopio, y se mueven con una demo incluida, una canción del dispositivo, el micrófono o un ritmo marcado con toques. Se conecta a Spotify para mostrar y controlar la canción actual. Pantalla completa oscura con seis paletas. También: music visualizer, audio reactive particles.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#16060d;--ink:#fff1ee;--soft:#d9b3b4;--panel:#2a0f1ae6;--on:#ffe3dc;--accent:#ff6f61}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.4 Outfit,system-ui,sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-height:44px;border-radius:22px;touch-action:manipulation}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+.top{position:relative;pointer-events:none;padding:12px 16px}
+.top a,.top button{pointer-events:auto}
+#link{background:#1ed760;color:#08210f;font-weight:600;padding:0 18px;margin-top:10px}
+#now{display:flex;align-items:center;gap:10px;margin-top:10px;max-width:520px}
+#now img{width:56px;height:56px;border-radius:4px;flex:none}
+#song{flex:1;color:var(--ink);text-decoration:none}
+#song b,#song span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#song b{font-weight:600}#song span{color:var(--soft);font-size:14px}
+#now button{flex:none;width:44px;background:#ffffff14;display:grid;place-items:center}
+#now svg{width:18px;height:18px;fill:currentColor}
+#off{color:var(--soft);padding:0;font-size:14px;text-decoration:underline}
+dialog{background:#2a0f1a;color:var(--ink);border:0;border-radius:26px;padding:20px;width:min(480px,calc(100% - 24px));max-height:88vh;overflow:auto}
+dialog::backdrop{background:#0009}
+dialog h2{margin:0 0 8px;font-size:20px}dialog ol{padding-left:20px;margin:0 0 12px}dialog li{margin-bottom:8px}dialog a{color:var(--on)}
+dialog code{display:block;background:#0005;border-radius:10px;padding:10px;overflow-wrap:anywhere;font-size:14px;margin-top:6px;user-select:all}
+dialog input{width:100%;font:inherit;color:inherit;background:#0005;border:1px solid #ffffff40;border-radius:12px;padding:10px 12px;min-height:44px;margin:4px 0 12px}
+dialog .b{display:flex;gap:8px}dialog .b button{flex:1;background:#ffffff14}dialog .b #save{background:#1ed760;color:#08210f;font-weight:600}
+h1{font-size:20px;font-weight:600;margin:6px 0 0}
+#msg{margin:2px 0 0;color:var(--soft);max-width:44ch;overflow-wrap:anywhere}
+</style>
+<canvas id="c" aria-label="Partículas que se mueven con la música"></canvas>
+<div class="top"><div id="head"><h1>Visualizador de partículas</h1><p id="msg" role="status">Elige una fuente para empezar. Arrastra para girar.</p>
+<button id="link">Conectar Spotify</button>
+<div id="now" hidden><img id="cover" alt="" hidden><a id="song" target="_blank" rel="noopener"><b id="title"></b><span id="who"></span></a>
+<button id="prev" aria-label="Anterior"><svg viewBox="0 0 24 24"><path d="M5 4h3v16H5zM20 4v16L9 12z"/></svg></button><button id="play" aria-label="Pausar"><svg viewBox="0 0 24 24"><path id="ic" d="M5 4h5v16H5zM14 4h5v16h-5z"/></svg></button><button id="next" aria-label="Siguiente"><svg viewBox="0 0 24 24"><path d="M16 4h3v16h-3zM4 4v16l11-8z"/></svg></button></div>
+<button id="off" hidden>Desconectar Spotify</button></div></div>
+<dialog id="setup"><h2>Conectar tu Spotify</h2><p id="warn" hidden>Abre esta página desde una dirección https. Spotify no acepta conexiones desde un archivo suelto.</p><ol>
+<li>Entra a <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">developer.spotify.com/dashboard</a> y crea una app con Web API.</li>
+<li>En Redirect URI pega exactamente esta dirección:<code id="uri"></code></li>
+<li>Copia el Client ID de la app y pégalo aquí. No pegues el Client Secret.</li></ol>
+<label for="cid">Client ID</label><input id="cid" autocomplete="off" autocapitalize="off" spellcheck="false">
+<div class="b"><button id="no">Cancelar</button><button id="save">Conectar</button></div></dialog>
+<style>
+#ui{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);width:min(560px,calc(100% - 24px));background:var(--panel);border-radius:26px;padding:12px;display:grid;gap:8px}
+.row{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}
+.row button{flex:1 0 auto;padding:0 clamp(6px,2.2vw,14px);font-size:clamp(14px,3.9vw,16px)}
+#src button{background:#ffffff14}
+button[aria-pressed=true]{background:var(--on)!important;color:#2a0f1a;font-weight:600}
+#beat{display:flex;align-items:center;gap:8px}
+#tap{flex:1;min-height:60px;background:var(--accent);color:#2a0710;font-weight:600;font-size:18px}
+#beat output{min-width:76px;text-align:center;font-size:18px;font-variant-numeric:tabular-nums}
+#beat .s{width:44px;background:#ffffff14;font-size:20px}
+#fx{display:flex;align-items:center;gap:6px;font-size:clamp(14px,3.9vw,16px)}
+#fx button{padding:0 clamp(8px,2.2vw,14px);background:#ffffff14;flex:none}#pal label{flex:none;color:var(--soft);margin:0 6px 0 auto;font-size:14px}
+#sens{flex:0 1 150px;width:0;height:44px;accent-color:var(--accent);margin:0}
+#shape{-webkit-mask:linear-gradient(90deg,#000 88%,#0003);mask:linear-gradient(90deg,#000 88%,#0003)}
+#pal{align-items:center;gap:0}
+#pal .p{flex:0 0 38px;padding:0;height:44px;background:none!important;display:grid;place-items:center}
+#pal i{width:24px;height:24px;border-radius:50%}
+#pal [aria-pressed=true] i{box-shadow:0 0 0 3px var(--panel),0 0 0 5px var(--ink)}
+#hide{margin-left:auto;color:var(--soft);background:none!important}
+</style>
+<div id="ui">
+<div class="row" id="src" role="group" aria-label="Fuente">
+<button id="s-demo" aria-pressed="false">Demo</button><button id="s-file" aria-pressed="false">Mi canción</button><button id="s-beat" aria-pressed="false">Ritmo</button><button id="s-mic" aria-pressed="false">Micrófono</button></div>
+<div id="beat" hidden><button class="s" id="less" aria-label="Bajar tempo">−</button><button id="tap">Toca al ritmo</button><button class="s" id="more" aria-label="Subir tempo">+</button><output id="bpm">110 BPM</output></div>
+<div class="row" id="shape" role="group" aria-label="Forma"></div>
+<div id="fx"><button id="x-trail">Estelas</button><button id="x-kal">Caleido</button><button id="x-auto">Auto</button><button id="hide">Ocultar</button></div>
+<div class="row" id="pal" role="group" aria-label="Colores"></div>
+<input type="file" id="file" accept="audio/*" hidden>
+</div>
+<script>
+{
+const $=i=>document.getElementById(i),cv=$('c'),say=t=>$('msg').textContent=t;
+const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const N=innerWidth<700?11000:18000,NB=32;
+const g=()=>(Math.random()+Math.random()+Math.random()-1.5)/1.5,P=Math.PI;
+// Cada forma devuelve x, y, z y la banda de frecuencia (0 graves, 1 agudos)
+const shapes=[
+{n:'Esfera',tilt:.25,flat:0,f(i){const y=1-2*(i+.5)/N,r=Math.sqrt(1-y*y),a=i*2.399963;return[r*Math.cos(a)*.9,y*.9,r*Math.sin(a)*.9,Math.abs(y)]}},
+{n:'Galaxia',tilt:.85,flat:.35,f(i){const r=Math.sqrt(Math.random())*1.3,a=(i%4)*P/2+r*3.4+g()*.5/(r+.45);return[r*Math.cos(a),g()*.22*Math.exp(-r*1.6),r*Math.sin(a),r/1.3]}},
+{n:'Océano',tilt:.55,flat:1,f(i){const w=Math.ceil(Math.sqrt(N)),x=(i%w)/w*2-1,z=Math.floor(i/w)/w*2-1;return[x*1.45,0,z*1.45,Math.min(1,Math.hypot(x,z)/1.3)]}},
+{n:'Hélice',tilt:.15,flat:0,f(i){const y=Math.random()*2-1,a=y*5+(i%2)*P,k=i%9==0?Math.random()*2-1:1;return[Math.cos(a)*.55*k+g()*.06,y*1.25,Math.sin(a)*.55*k+g()*.06,Math.abs(y)]}},
+{n:'Anillo',tilt:.95,flat:0,f(i){const a=Math.random()*2*P,b=Math.random()*2*P,r=.3;return[(.88+r*Math.cos(b))*Math.cos(a),r*Math.sin(b),(.88+r*Math.cos(b))*Math.sin(a),Math.abs(a/P-1)]}},
+{n:'Corazón',face:1,amp:.45,tilt:0,flat:0,f(){const a=Math.random()*2*P,q=Math.random()**.28,z=(Math.random()<.5?-1:1)*.42*Math.sqrt(1-q*q);return[16*Math.sin(a)**3/17*q,(13*Math.cos(a)-5*Math.cos(2*a)-2*Math.cos(3*a)-Math.cos(4*a))/17*q+.08,z+g()*.03,q*q*.75]}},
+{n:'Árbol',amp:.6,tilt:.12,flat:0,f(i){const u=i/N;if(u<.04){const a=Math.random()*2*P,q=Math.random()*.16*(.45+.55*Math.abs(Math.cos(2.5*a)));return[q*Math.sin(a),1.12+q*Math.cos(a),g()*.03,1]}if(u<.09){const a=Math.random()*2*P;return[.1*Math.cos(a),-1.2+Math.random()*.28,.1*Math.sin(a),.4]}
+const h=1-Math.sqrt(Math.random()),y=-.92+h*1.95;if(u<.3){const a=h*32,q=(1-h)*.84;return[q*Math.cos(a)+g()*.03,y+g()*.02,q*Math.sin(a)+g()*.03,.56]}const a=Math.random()*2*P,q=(1-h)*.8*(.72+.28*(1-h*5%1))*Math.random()**.25;return[q*Math.cos(a),y,q*Math.sin(a),.12*Math.random()]}},
+{n:'Planeta',tilt:.38,flat:0,f(i){if(i<N*.5){const y=1-2*(i+.5)/(N*.5),q=Math.sqrt(1-y*y),a=i*2.399963;return[q*Math.cos(a)*.58,y*.58,q*Math.sin(a)*.58,Math.abs(y)*.5]}const a=Math.random()*2*P,q=.84+.46*Math.random();return[q*Math.cos(a),g()*.015,q*Math.sin(a),q>1.04&&q<1.1?.5:.6+(q-.84)*.85]}},
+{n:'Mariposa',face:1,amp:.5,tilt:.1,flat:0,f(){const a=Math.random()*24*P,q=Math.random()**.3,R=(Math.exp(Math.sin(a))-2*Math.cos(4*a)+Math.sin((2*a-P)/24)**5)/3.7*q,x=Math.sin(a)*R;return[x*1.1,Math.cos(a)*R-.1,Math.abs(x)*.18+g()*.02,Math.min(1,Math.abs(R))]}},
+{n:'Flor',tilt:.85,flat:.3,f(i){const a=Math.random()*2*P,q=Math.sqrt(Math.random()),l=i%3,R=(.25+.85*Math.abs(Math.cos(2.5*a+l*.6)))*q*(1-l*.24);return[R*Math.cos(a),q*q*(.12+l*.28)-.2,R*Math.sin(a),q]}},
+{n:'Tornado',tilt:.12,flat:0,f(i){const h=Math.random(),q=.1+.85*h**1.7,a=(i%5)*P*.4+h*11+g()*.7;return[q*Math.cos(a),h*2.1-1.05,q*Math.sin(a),h]}},
+{n:'Cubo',tilt:.5,flat:0,f(i){const v=[Math.random()*2-1,Math.random()*2-1,Math.random()*2-1],x=i%3;v[x]=v[x]<0?-1:1;if(i%2){const y=(x+1)%3;v[y]=v[y]<0?-1:1}return[...v.map(c=>c*.68),i%2?.9:Math.hypot(...v)/1.75*.6]}},
+{n:'Ecualizador',tilt:.5,flat:1,f(i){const c=i%NB,a=c/NB*2*P+(Math.random()-.5)*.13,q=.95+(Math.random()-.5)*.16;return[q*Math.cos(a),-.35,q*Math.sin(a),(c+.02)/(NB-1)]}}];
+const pals=[['Coral',[255,72,84],[255,164,130],[150,222,255]],['Glaciar',[36,120,255],[90,226,230],[240,250,255]],['Selva',[20,190,110],[190,240,90],[255,245,190]],['Fiesta',[255,60,150],[255,205,70],[70,220,235]],['Navidad',[24,170,80],[255,50,60],[255,215,110]],['Oro',[190,100,30],[255,190,70],[255,245,215]]];
+let keep={};try{keep=JSON.parse(localStorage.getItem('particulas')||'{}')||{}}catch{}
+let si=shapes[keep.s]?keep.s:0,pi=pals[keep.p]?keep.p:0,bpm=keep.b>=50&&keep.b<=200?keep.b:110,sens=keep.g>=.4&&keep.g<=1.8?keep.g:1;const fx={trail:!!keep.trail,kal:!!keep.kal,auto:!!keep.auto};
+const save=()=>{try{localStorage.setItem('particulas',JSON.stringify({s:si,p:pi,b:bpm,g:sens,...fx}))}catch{}};
+
+// Gráficos
+const gl=cv.getContext('webgl',{alpha:false,antialias:false,preserveDrawingBuffer:true});
+let U,bufA,bufB,cur,morph=1,flat=shapes[si].flat,tilt=shapes[si].tilt;
+const build=k=>{const o=new Float32Array(N*4);for(let i=0;i<N;i++)o.set(shapes[k].f(i),i*4);return o};
+if(gl){
+const VS=`attribute vec4 a,b;attribute vec2 r;uniform float m,t,B[${NB}],beat,flat_,rx,ry,px,lift;uniform vec2 sc;uniform vec4 rot;uniform float dim,amp;uniform vec3 c0,c1,c2;varying vec3 col;
+void main(){vec4 q=mix(a,b,m);vec3 p=q.xyz;float k=clamp(q.w,0.,1.),v=B[int(k*${NB-1}.)];
+vec3 d=mix(normalize(p+vec3(.0001)),vec3(0.,1.,0.),flat_);
+float s=sin(p.x*3.+t*.9)*cos(p.z*2.6-t*.7);
+p+=d*(amp*v*v*(.16+.62*r.x*r.x)+beat*.1*(1.-flat_)+s*.13*flat_+.025*sin(t+r.y*6.28));
+p+=(vec3(r.x,r.y,fract(r.x*7.3+r.y))-.5)*sin(m*3.1416)*1.1;
+p+=normalize(p+.0001)*step(.93,r.y)*beat*.7*r.x;
+float c=cos(ry),n=sin(ry);p.xz=mat2(c,-n,n,c)*p.xz;c=cos(rx);n=sin(rx);p.yz=mat2(c,n,-n,c)*p.yz;
+float z=3.5-p.z;gl_Position=vec4((mat2(rot.xy,rot.zw)*p.xy)*sc+vec2(0.,lift*z),0.,z);
+gl_PointSize=px*(1.5+3.2*v+2.*r.x*r.x)*3.2/z;
+col=mix(mix(c0,c1,smoothstep(0.,.55,k)),c2,smoothstep(.5,1.,k)*.8+v*.2)*(.24+.75*v+.2*beat)*clamp(1.5-z*.25,.25,1.)*dim;}`;
+const FS=`precision mediump float;varying vec3 col;void main(){float d=length(gl_PointCoord-.5)*2.;float a=max(0.,1.-d);gl_FragColor=vec4(col*a*a*1.7,1.);}`;
+const pr=gl.createProgram();for(const[ty,s]of[[gl.VERTEX_SHADER,VS],[gl.FRAGMENT_SHADER,FS]]){const h=gl.createShader(ty);gl.shaderSource(h,s);gl.compileShader(h);if(!gl.getShaderParameter(h,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(h));gl.attachShader(pr,h)}
+gl.linkProgram(pr);gl.useProgram(pr);
+U=n=>gl.getUniformLocation(pr,n);const memo={},u0=U;U=n=>memo[n]??=u0(n);
+const attr=(n,data,s)=>{const b=gl.createBuffer(),l=gl.getAttribLocation(pr,n);gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,s,gl.FLOAT,false,0,0);return b};
+cur=build(si);bufA=attr('a',cur,4);bufB=attr('b',cur,4);attr('r',Float32Array.from({length:N*2},Math.random),2);
+gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.clearColor(22/255,6/255,13/255,1);
+}else say('Este navegador no permite gráficos WebGL, así que no puedo dibujar las partículas.');
+let main,veil,vb;
+if(gl){main=gl.getParameter(gl.CURRENT_PROGRAM);veil=gl.createProgram();for(const[ty,c]of[[gl.VERTEX_SHADER,'attribute vec4 a;void main(){gl_Position=vec4(a.xy,0.,1.);}'],[gl.FRAGMENT_SHADER,'precision mediump float;void main(){gl_FragColor=vec4(.0863,.0235,.051,.16);}']]){const h=gl.createShader(ty);gl.shaderSource(h,c);gl.compileShader(h);gl.attachShader(veil,h)}
+gl.bindAttribLocation(veil,gl.getAttribLocation(main,'a'),'a');gl.linkProgram(veil);vb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,0,1,3,-1,0,1,-1,3,0,1]),gl.STATIC_DRAW)}
+const darken=()=>{const l=gl.getAttribLocation(main,'a');gl.useProgram(veil);gl.bindBuffer(gl.ARRAY_BUFFER,vb);gl.vertexAttribPointer(l,4,gl.FLOAT,false,0,0);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.drawArrays(gl.TRIANGLES,0,3);gl.blendFunc(gl.ONE,gl.ONE);gl.useProgram(main);gl.bindBuffer(gl.ARRAY_BUFFER,bufA);gl.vertexAttribPointer(l,4,gl.FLOAT,false,0,0)};
+const put=(b,d)=>{gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferSubData(gl.ARRAY_BUFFER,0,d)};
+let autoT=0;const go=k=>{autoT=performance.now();si=k;save();marks();if(!gl)return;put(bufA,cur);cur=build(k);put(bufB,cur);morph=still?1:0};
+
+// Sonido
+let ac,an,data,mode='',timer,stream,step=0,nextT=0,bus,beatT=0,beat=0,peak=.3,slow=0,coolT=0;
+const B=new Float32Array(NB),audio=new Audio();audio.loop=true;let url,node;
+const ctx=()=>{if(!ac){ac=new(window.AudioContext||window.webkitAudioContext)();an=ac.createAnalyser();an.fftSize=2048;an.smoothingTimeConstant=.6;data=new Uint8Array(an.frequencyBinCount)}ac.resume();return ac};
+const stop=()=>{clearInterval(timer);audio.pause();stream?.getTracks().forEach(t=>t.stop());stream=null;if(bus){bus.disconnect();bus=null}an?.disconnect();mode='';$('beat').hidden=true;$('s-file').textContent='Mi canción';marks()};
+const start=m=>{mode=m;peak=.3;slow=0;marks()};
+const tone=(f,t,d,v,ty,cut)=>{const o=ac.createOscillator(),e=ac.createGain(),l=ac.createBiquadFilter();o.type=ty;o.frequency.value=f;l.frequency.value=cut;e.gain.setValueAtTime(0,t);e.gain.linearRampToValueAtTime(v,t+.01);e.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(l).connect(e).connect(bus);o.start(t);o.stop(t+d+.02);return o};
+let noise;
+const hit=(t,d,v,hp)=>{if(!noise){noise=ac.createBuffer(1,ac.sampleRate/2,ac.sampleRate);const n=noise.getChannelData(0);for(let i=0;i<n.length;i++)n[i]=Math.random()*2-1}const s=ac.createBufferSource(),e=ac.createGain(),f=ac.createBiquadFilter();s.buffer=noise;f.type='highpass';f.frequency.value=hp;e.gain.setValueAtTime(v,t);e.gain.exponentialRampToValueAtTime(.001,t+d);s.connect(f).connect(e).connect(bus);s.start(t);s.stop(t+d)};
+const hz=n=>440*2**((n-69)/12),chords=[[50,57,60,65],[46,53,58,62],[53,60,65,69],[48,55,60,64]];
+const sched=()=>{if(nextT<ac.currentTime)nextT=ac.currentTime+.05;while(nextT<ac.currentTime+.25){const t=nextT,s=step%16,bar=(step>>4)%16,ch=chords[bar%4],full=bar>=2;
+if(s%4==0){const o=tone(150,t,.3,.8,'sine',900);o.frequency.exponentialRampToValueAtTime(42,t+.12)}
+if(full&&s%8==4)hit(t,.17,.3,1500);if(s%2==0)hit(t,.05,s%4==2?.17:.07,7500);
+if([0,3,6,10,14].includes(s))tone(hz(ch[0]-12),t,.22,.34,'sawtooth',380);
+tone(hz(ch[[0,2,1,3,2,3,1,2][step%8]]+(step%16>7?24:12)),t,.28,full?.09:.05,'triangle',4200);
+if(s==0)ch.forEach(n=>tone(hz(n+12),t,1.95,.045,'sawtooth',1300));
+step++;nextT+=60/116/4}};
+const fail='No se pudo usar el micrófono. Permítelo en los ajustes del navegador y abre la página desde una dirección https.';
+$('s-demo').onclick=()=>{const was=mode;stop();if(was=='demo')return say('Demo en pausa.');ctx();bus=ac.createGain();bus.gain.value=.7;bus.connect(an);an.connect(ac.destination);step=0;nextT=0;sched();timer=setInterval(sched,60);start('demo');say('Sonando la demo.')};
+$('s-file').onclick=()=>{if(mode=='file'){stop();say('Canción en pausa. Toca de nuevo para elegir otra.')}else $('file').click()};
+$('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;stop();ctx();if(url)URL.revokeObjectURL(url);url=audio.src=URL.createObjectURL(f);node??=ac.createMediaElementSource(audio);node.disconnect();node.connect(an);an.connect(ac.destination);try{await audio.play();start('file');$('s-file').textContent='Pausar';say(f.name)}catch{say('No se pudo reproducir ese archivo. Prueba con un MP3 o WAV.')}};
+$('s-mic').onclick=async()=>{if(mode=='mic'){stop();return say('Micrófono apagado.')}stop();try{ctx();stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});bus=ac.createMediaStreamSource(stream);bus.connect(an);start('mic');say('Micrófono activo: pon música cerca. No se graba nada.')}catch{say(fail)}};
+$('s-beat').onclick=()=>{const was=mode;stop();if(was=='beat')return say('Ritmo detenido.');beatT=performance.now();start('beat');$('beat').hidden=false;say('Pon tu música en Spotify y toca al ritmo unas cuatro veces.')};
+const showB=()=>{$('bpm').textContent=Math.round(bpm)+' BPM';save()};
+let taps=[];const tap=()=>{const n=performance.now();if(n-taps.at(-1)>1800)taps=[];taps.push(n);taps=taps.slice(-8);beatT=n;if(taps.length>2){let b=6e4*(taps.length-1)/(n-taps[0]);while(b>200)b/=2;while(b<50)b*=2;bpm=b;showB()}};
+$('tap').onpointerdown=tap;$('tap').onclick=e=>{if(e.detail==0)tap()};
+for(const[i,d]of[['less',-1],['more',1]])$(i).onclick=()=>{const n=performance.now(),ph=(n-beatT)*bpm/6e4%1;bpm=Math.max(50,Math.min(200,Math.round(bpm)+d));beatT=n-ph*6e4/bpm;showB()};
+
+// Controles
+$('shape').innerHTML=shapes.map((s,i)=>`<button id="f${i}">${s.n}</button>`).join('');
+$('pal').innerHTML=pals.map((p,i)=>`<button class="p" id="p${i}" aria-label="${p[0]}"><i style="background:conic-gradient(rgb(${p[1]}) 0 33%,rgb(${p[2]}) 0 66%,rgb(${p[3]}) 0)"></i></button>`).join('')+'<label for="sens">Fuerza</label><input type="range" id="sens" min="0.4" max="1.8" step="0.1">';
+function marks(){shapes.forEach((_,i)=>$('f'+i)?.setAttribute('aria-pressed',i==si));pals.forEach((_,i)=>$('p'+i)?.setAttribute('aria-pressed',i==pi));for(const k in fx)$('x-'+k).setAttribute('aria-pressed',fx[k]);for(const m of['demo','file','beat','mic'])$('s-'+m).setAttribute('aria-pressed',m==mode)}
+shapes.forEach((_,i)=>$('f'+i).onclick=()=>go(i));pals.forEach((_,i)=>$('p'+i).onclick=()=>{pi=i;save();marks()});
+for(const k of['trail','kal','auto'])$('x-'+k).onclick=()=>{fx[k]=!fx[k];autoT=performance.now();save();marks();if(k=='auto'&&fx.auto)say('La forma cambiará sola cada 12 segundos mientras haya música.')};$('sens').value=sens;$('sens').oninput=e=>{sens=+e.target.value;save()};
+const ui=on=>{$('ui').hidden=$('head').hidden=!on};
+$('hide').onclick=()=>{ui(false)};addEventListener('keydown',e=>{if(e.key=='Escape')ui(true)});
+marks();showB();
+let rx=0,ry=0,sp=0,face=shapes[si].face||0,amp=shapes[si].amp||1,vy=0,drag=null,moved=0;
+cv.onpointerdown=e=>{drag=[e.clientX,e.clientY];moved=0;cv.setPointerCapture(e.pointerId)};
+cv.onpointermove=e=>{if(!drag)return;const dx=e.clientX-drag[0],dy=e.clientY-drag[1];drag=[e.clientX,e.clientY];moved+=Math.abs(dx)+Math.abs(dy);ry+=dx*.007;vy=dx*.007;rx=Math.max(-1.2,Math.min(1.2,rx+dy*.006))};
+cv.onpointerup=()=>{drag=null;if(moved<8){if($('ui').hidden)ui(true);else beat=1}};cv.onpointercancel=()=>drag=null;
+
+// Animación
+const read=(now,dt)=>{const T=new Float32Array(NB);
+if(mode=='beat'){const x=Math.max(0,(now-beatT)*bpm/6e4),ph=x%1,h=x*2%1,n=Math.floor(x);for(let i=0;i<NB;i++){const k=i/NB;T[i]=Math.exp(-ph*5)*(1-k)*.95+Math.exp(-h*6)*k*.6+(n%2?Math.exp(-ph*7)*.5*Math.sin(k*P):0)+.12*Math.sin(now*.001+i)**2}if(ph<.12&&now>coolT){beat=1;coolT=now+200}}
+else if(mode){an.getByteFrequencyData(data);const hzb=ac.sampleRate/an.fftSize;let mx=0,low=0;for(let i=0;i<NB;i++){const a=Math.max(1,Math.floor(40*300**(i/NB)/hzb)),b=Math.max(a+1,Math.ceil(40*300**((i+1)/NB)/hzb));let s=0;for(let j=a;j<b;j++)s=Math.max(s,data[j]);T[i]=s/255*(.8+.45*i/NB);mx=Math.max(mx,T[i]);if(i<7)low+=T[i]/7}
+peak=Math.max(peak*.9985,mx,.22);for(let i=0;i<NB;i++)T[i]=(T[i]/peak)**1.6;if(low>slow*1.12&&low>.2&&now>coolT){beat=1;coolT=now+230}slow+=(low-slow)*.08}
+else for(let i=0;i<NB;i++)T[i]=.28+.16*Math.sin(now*.0011+i*.4);
+if(mode)for(let i=0;i<NB;i++)T[i]=Math.min(1.35,T[i]*sens);const up=1-Math.exp(-dt*28),dn=1-Math.exp(-dt*7);for(let i=0;i<NB;i++)B[i]+=(T[i]-B[i])*(T[i]>B[i]?up:dn)};
+let last=0,t=0;const advance=now=>{if(fx.auto&&mode&&now-autoT>12000&&(beat>.8||now-autoT>16000)){let k=Math.floor(Math.random()*(shapes.length-1));if(k>=si)k++;go(k);$('f'+k).scrollIntoView({block:'nearest',inline:'center'})}};
+const frame=now=>{requestAnimationFrame(frame);const dt=Math.min(.05,(now-last)/1000||.016);last=now;const move=!still||mode;
+read(still&&!mode?0:now,dt);advance(now);beat*=Math.exp(-dt*6);if(move)t+=dt;
+if(!drag){vy*=.94;ry+=vy}if(!still)sp=(sp+dt*(.16+beat*.5))%(2*P);
+morph=Math.min(1,morph+dt/1.1);const S=shapes[si],k=1-Math.exp(-dt*4);flat+=(S.flat-flat)*k;tilt+=(S.tilt-tilt)*k;face+=((S.face||0)-face)*k;amp+=((S.amp||1)-amp)*k;const sw=still?0:Math.sin(t*.7)*.45;
+const d=Math.min(2,devicePixelRatio||1),w=Math.round(cv.clientWidth*d),h=Math.round(cv.clientHeight*d);if(cv.width!=w||cv.height!=h){cv.width=w;cv.height=h}
+gl.viewport(0,0,w,h);fx.trail?darken():gl.clear(gl.COLOR_BUFFER_BIT);const q=Math.min(w,h*.72)*2.35;
+const f=(n,v)=>gl.uniform1f(U(n),v);f('m',morph*morph*(3-2*morph));f('t',t);f('beat',beat*(still?.3:1));f('flat_',flat);f('rx',tilt+rx);f('ry',ry+(sp>P?sp-2*P:sp)*(1-face)+sw*face);f('amp',amp);f('px',d*Math.min(1.25,Math.min(w,h)/d/620+.45));f('lift',$('ui').hidden?0:.2);
+gl.uniform2f(U('sc'),q/w,q/h);gl.uniform1fv(U('B[0]'),B);['c0','c1','c2'].forEach((n,i)=>gl.uniform3f(U(n),...pals[pi][i+1].map(x=>x/255)));
+const K=fx.kal?6:1;f('dim',fx.kal?.42:1);for(let i=0;i<K;i++){const a=Math.floor(i/2)*2*P/3,c=Math.cos(a),n=Math.sin(a),x=i%2?-1:1;gl.uniform4f(U('rot'),c*x,n*x,-n,c);gl.drawArrays(gl.POINTS,0,N)}};
+if(gl)requestAnimationFrame(frame);
+}
+</script>
+<script>
+{
+// Conexión con Spotify: autorización con PKCE, sin servidor ni clave secreta
+const $=i=>document.getElementById(i),say=t=>$('msg').textContent=t;
+const get=k=>{try{return localStorage.getItem('sp_'+k)}catch{return null}},set=(k,v)=>{try{v==null?localStorage.removeItem('sp_'+k):localStorage.setItem('sp_'+k,v)}catch{}};
+const uri=location.origin+location.pathname,okHost=location.protocol=='https:'||location.hostname=='127.0.0.1';
+const b64=b=>btoa(String.fromCharCode(...b)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const rnd=()=>b64(crypto.getRandomValues(new Uint8Array(48)));
+const token=async p=>{const r=await fetch('https://accounts.spotify.com/api/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:get('cid'),...p})});
+if(!r.ok){const e=Error('token');e.dead=r.status==400||r.status==401;throw e}
+const d=await r.json();set('at',d.access_token);set('exp',Date.now()+(d.expires_in-60)*1000);if(d.refresh_token)set('rt',d.refresh_token);return d.access_token};
+let pending;const access=()=>Date.now()<+get('exp')?get('at'):pending??=token({grant_type:'refresh_token',refresh_token:get('rt')}).finally(()=>pending=null);
+const api=async(path,method='GET',again=true)=>{const r=await fetch('https://api.spotify.com/v1/me/player'+path,{method,headers:{Authorization:'Bearer '+await access()}});if(r.status==401&&again){set('exp',0);return api(path,method,false)}return r};
+const login=async()=>{const v=rnd(),st=rnd();set('v',v);set('st',st);const h=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v)));
+location.href='https://accounts.spotify.com/authorize?'+new URLSearchParams({client_id:get('cid'),response_type:'code',redirect_uri:uri,state:st,scope:'user-read-currently-playing user-modify-playback-state',code_challenge_method:'S256',code_challenge:b64(h)})};
+let timer,playing=false,wait=0;
+const view=on=>{$('link').hidden=on;$('off').hidden=!on;$('now').hidden=!on};
+const show=d=>{const t=d?.item;playing=!!d?.is_playing;$('title').textContent=t?t.name:'Nada sonando';$('who').textContent=t?(t.artists?.map(a=>a.name).join(', ')||t.show?.name||'')+' · Abrir en Spotify':'Pon una canción en Spotify';
+const u=t?.external_urls?.spotify;if(u?.startsWith('https://'))$('song').href=u;else $('song').removeAttribute('href');
+const im=(t?.album?.images||t?.images||[]).at(-2)?.url||(t?.album?.images||t?.images)?.[0]?.url;$('cover').hidden=!im;if(im&&$('cover').src!=im)$('cover').src=im;
+$('ic').setAttribute('d',playing?'M5 4h5v16H5zM14 4h5v16h-5z':'M6 4v16l14-8z');$('play').setAttribute('aria-label',playing?'Pausar':'Reproducir')};
+const off=()=>{clearTimeout(timer);for(const k of['at','rt','exp','v','st'])set(k);view(false)};
+const poll=async()=>{clearTimeout(timer);if(!get('rt'))return;let next=5000;
+try{if(!document.hidden&&Date.now()>wait){const r=await api('/currently-playing?additional_types=track,episode');if(r.status==204)show(null);else if(r.ok)show(await r.json());else if(r.status==429){next=(+r.headers.get('Retry-After')||30)*1000;wait=Date.now()+next}else if(r.status==403){say('Spotify no autorizó esta cuenta. Revisa que tenga Premium y esté agregada en User Management de tu app.');next=60000}}}
+catch(e){if(e.dead){off();return say('La sesión de Spotify venció. Conéctalo de nuevo.')}next=15000}
+if(get('rt')){clearTimeout(timer);timer=setTimeout(poll,next)}};
+const act=async(p,m)=>{try{const r=await api(p,m);if(!r.ok)say(r.status==404?'Abre Spotify y pon una canción primero.':r.status==403?'Spotify no permitió esa acción. Los controles necesitan Premium.':'Spotify no respondió. Prueba de nuevo.');setTimeout(poll,700)}catch{say('No hay conexión con Spotify.')}};
+$('prev').onclick=()=>act('/previous','POST');$('next').onclick=()=>act('/next','POST');$('play').onclick=()=>act(playing?'/pause':'/play','PUT');
+$('off').onclick=()=>{off();say('Spotify desconectado.')};
+$('uri').textContent=uri;$('warn').hidden=okHost;$('save').disabled=!okHost;
+$('link').onclick=()=>{$('cid').value=get('cid')||'';$('setup').showModal()};$('no').onclick=()=>$('setup').close();
+$('save').onclick=()=>{const c=$('cid').value.trim();if(!/^[0-9a-f]{32}$/i.test(c)){$('cid').setCustomValidity('El Client ID tiene 32 letras y números.');$('cid').reportValidity();return}set('cid',c);login()};
+$('cid').oninput=()=>$('cid').setCustomValidity('');
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()});
+(async()=>{const q=new URLSearchParams(location.search),code=q.get('code');
+if(code||q.get('error')){history.replaceState(null,'',uri);const good=q.get('state')&&q.get('state')==get('st'),v=get('v');set('st');set('v');
+if(!code||!good)say('No se completó la conexión con Spotify.');
+else try{await token({grant_type:'authorization_code',code,redirect_uri:uri,code_verifier:v});say('Spotify conectado. Toca Micrófono para que las partículas sigan el sonido.')}catch{say('Spotify rechazó la conexión. Revisa el Client ID y la Redirect URI.')}}
+if(get('rt')){view(true);show(null);poll()}})();
+}
+</script></body></html>
