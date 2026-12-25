@@ -70,7 +70,7 @@ button[aria-pressed=true]{background:var(--on)!important;color:#2a0f1a;font-weig
 </style>
 <div id="ui">
 <div class="row" id="src" role="group" aria-label="Fuente">
-<button id="s-demo" aria-pressed="false">Demo</button><button id="s-file" aria-pressed="false">Mi canción</button><button id="s-beat" aria-pressed="false">Ritmo</button><button id="s-mic" aria-pressed="false">Micrófono</button></div>
+<button id="s-demo" aria-pressed="false">Demo</button><button id="s-file" aria-pressed="false">Mi canción</button><button id="s-beat" aria-pressed="false">Ritmo</button><button id="s-mic" aria-pressed="false">Micrófono</button><button id="s-pc" aria-pressed="false" hidden>Audio del PC</button></div>
 <div id="beat" hidden><button class="s" id="less" aria-label="Bajar tempo">−</button><button id="tap">Toca al ritmo</button><button class="s" id="more" aria-label="Subir tempo">+</button><output id="bpm">110 BPM</output></div>
 <div class="row" id="shape" role="group" aria-label="Forma"></div>
 <div id="fx"><button id="x-trail">Estelas</button><button id="x-kal">Caleido</button><button id="x-auto">Auto</button><button id="hide">Ocultar</button></div>
@@ -157,16 +157,25 @@ $('s-demo').onclick=()=>{const was=mode;stop();if(was=='demo')return say('Demo e
 $('s-file').onclick=()=>{if(mode=='file'){stop();say('Canción en pausa. Toca de nuevo para elegir otra.')}else $('file').click()};
 $('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;stop();ctx();if(url)URL.revokeObjectURL(url);url=audio.src=URL.createObjectURL(f);node??=ac.createMediaElementSource(audio);node.disconnect();node.connect(an);an.connect(ac.destination);try{await audio.play();start('file');$('s-file').textContent='Pausar';say(f.name)}catch{say('No se pudo reproducir ese archivo. Prueba con un MP3 o WAV.')}};
 $('s-mic').onclick=async()=>{if(mode=='mic'){stop();return say('Micrófono apagado.')}stop();try{ctx();stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});bus=ac.createMediaStreamSource(stream);bus.connect(an);start('mic');say('Micrófono activo: pon música cerca. No se graba nada.')}catch{say(fail)}};
-$('s-beat').onclick=()=>{const was=mode;stop();if(was=='beat')return say('Ritmo detenido.');beatT=performance.now();start('beat');$('beat').hidden=false;say('Pon tu música en Spotify y toca al ritmo unas cuatro veces.')};
+// Audio del computador: el navegador pide elegir pestaña o pantalla; solo se usa el sonido
+$('s-pc').hidden=!navigator.mediaDevices?.getDisplayMedia||/Android|iPhone|iPad/i.test(navigator.userAgent);
+$('s-pc').onclick=async()=>{if(mode=='pc'){stop();return say('Audio del PC apagado.')}
+let st;try{st=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:1},audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,suppressLocalAudioPlayback:false},systemAudio:'include',selfBrowserSurface:'exclude'})}catch{return say('No se compartió el audio. Toca Audio del PC para intentarlo de nuevo.')}
+if(!st.getAudioTracks().length){st.getTracks().forEach(t=>t.stop());return say('Faltó el sonido. Repite y activa la opción de compartir el audio antes de aceptar.')}
+stop();ctx();stream=st;st.getVideoTracks().forEach(t=>t.enabled=false);bus=ac.createMediaStreamSource(new MediaStream(st.getAudioTracks()));bus.connect(an);
+st.getTracks().forEach(t=>t.onended=()=>{if(stream==st){stop();say('Dejaste de compartir el audio.')}});
+start('pc');say('Escuchando el audio del PC. No se graba ni se envía nada.')};
+$('s-beat').onclick=()=>{const was=mode;stop();if(was=='beat')return say('Ritmo detenido.');beatT=performance.now();start('beat');$('beat').hidden=false;say('Pon tu música en Spotify y toca al ritmo unas cuatro veces.');viz.onBeat?.()};
 const showB=()=>{$('bpm').textContent=Math.round(bpm)+' BPM';save()};
-let taps=[];const tap=()=>{const n=performance.now();if(n-taps.at(-1)>1800)taps=[];taps.push(n);taps=taps.slice(-8);beatT=n;if(taps.length>2){let b=6e4*(taps.length-1)/(n-taps[0]);while(b>200)b/=2;while(b<50)b*=2;bpm=b;showB()}};
+const viz=window.viz={hold:false,onBeat:null,onEdit:null,get beat(){return mode=='beat'},set(v){while(v>200)v/=2;while(v<50)v*=2;bpm=v;beatT=performance.now();taps=[];showB()}};
+let taps=[];const tap=()=>{const n=performance.now();if(n-taps.at(-1)>1800)taps=[];taps.push(n);taps=taps.slice(-8);beatT=n;if(taps.length>2){let b=6e4*(taps.length-1)/(n-taps[0]);while(b>200)b/=2;while(b<50)b*=2;bpm=b;showB();if(taps.length>3)viz.onEdit?.(bpm)}};
 $('tap').onpointerdown=tap;$('tap').onclick=e=>{if(e.detail==0)tap()};
-for(const[i,d]of[['less',-1],['more',1]])$(i).onclick=()=>{const n=performance.now(),ph=(n-beatT)*bpm/6e4%1;bpm=Math.max(50,Math.min(200,Math.round(bpm)+d));beatT=n-ph*6e4/bpm;showB()};
+for(const[i,d]of[['less',-1],['more',1]])$(i).onclick=()=>{const n=performance.now(),ph=(n-beatT)*bpm/6e4%1;bpm=Math.max(50,Math.min(200,Math.round(bpm)+d));beatT=n-ph*6e4/bpm;showB();viz.onEdit?.(bpm)};
 
 // Controles
 $('shape').innerHTML=shapes.map((s,i)=>`<button id="f${i}">${s.n}</button>`).join('');
 $('pal').innerHTML=pals.map((p,i)=>`<button class="p" id="p${i}" aria-label="${p[0]}"><i style="background:conic-gradient(rgb(${p[1]}) 0 33%,rgb(${p[2]}) 0 66%,rgb(${p[3]}) 0)"></i></button>`).join('')+'<label for="sens">Fuerza</label><input type="range" id="sens" min="0.4" max="1.8" step="0.1">';
-function marks(){shapes.forEach((_,i)=>$('f'+i)?.setAttribute('aria-pressed',i==si));pals.forEach((_,i)=>$('p'+i)?.setAttribute('aria-pressed',i==pi));for(const k in fx)$('x-'+k).setAttribute('aria-pressed',fx[k]);for(const m of['demo','file','beat','mic'])$('s-'+m).setAttribute('aria-pressed',m==mode)}
+function marks(){shapes.forEach((_,i)=>$('f'+i)?.setAttribute('aria-pressed',i==si));pals.forEach((_,i)=>$('p'+i)?.setAttribute('aria-pressed',i==pi));for(const k in fx)$('x-'+k).setAttribute('aria-pressed',fx[k]);for(const m of['demo','file','beat','mic','pc'])$('s-'+m).setAttribute('aria-pressed',m==mode)}
 shapes.forEach((_,i)=>$('f'+i).onclick=()=>go(i));pals.forEach((_,i)=>$('p'+i).onclick=()=>{pi=i;save();marks()});
 for(const k of['trail','kal','auto'])$('x-'+k).onclick=()=>{fx[k]=!fx[k];autoT=performance.now();save();marks();if(k=='auto'&&fx.auto)say('La forma cambiará sola cada 12 segundos mientras haya música.')};$('sens').value=sens;$('sens').oninput=e=>{sens=+e.target.value;save()};
 const ui=on=>{$('ui').hidden=$('head').hidden=!on};
@@ -179,7 +188,8 @@ cv.onpointerup=()=>{drag=null;if(moved<8){if($('ui').hidden)ui(true);else beat=1
 
 // Animación
 const read=(now,dt)=>{const T=new Float32Array(NB);
-if(mode=='beat'){const x=Math.max(0,(now-beatT)*bpm/6e4),ph=x%1,h=x*2%1,n=Math.floor(x);for(let i=0;i<NB;i++){const k=i/NB;T[i]=Math.exp(-ph*5)*(1-k)*.95+Math.exp(-h*6)*k*.6+(n%2?Math.exp(-ph*7)*.5*Math.sin(k*P):0)+.12*Math.sin(now*.001+i)**2}if(ph<.12&&now>coolT){beat=1;coolT=now+200}}
+if(mode=='beat'&&viz.hold){for(let i=0;i<NB;i++)T[i]=.2}
+else if(mode=='beat'){const x=Math.max(0,(now-beatT)*bpm/6e4),ph=x%1,h=x*2%1,n=Math.floor(x);for(let i=0;i<NB;i++){const k=i/NB;T[i]=Math.exp(-ph*5)*(1-k)*.95+Math.exp(-h*6)*k*.6+(n%2?Math.exp(-ph*7)*.5*Math.sin(k*P):0)+.12*Math.sin(now*.001+i)**2}if(ph<.12&&now>coolT){beat=1;coolT=now+200}}
 else if(mode){an.getByteFrequencyData(data);const hzb=ac.sampleRate/an.fftSize;let mx=0,low=0;for(let i=0;i<NB;i++){const a=Math.max(1,Math.floor(40*300**(i/NB)/hzb)),b=Math.max(a+1,Math.ceil(40*300**((i+1)/NB)/hzb));let s=0;for(let j=a;j<b;j++)s=Math.max(s,data[j]);T[i]=s/255*(.8+.45*i/NB);mx=Math.max(mx,T[i]);if(i<7)low+=T[i]/7}
 peak=Math.max(peak*.9985,mx,.22);for(let i=0;i<NB;i++)T[i]=(T[i]/peak)**1.6;if(low>slow*1.12&&low>.2&&now>coolT){beat=1;coolT=now+230}slow+=(low-slow)*.08}
 else for(let i=0;i<NB;i++)T[i]=.28+.16*Math.sin(now*.0011+i*.4);
@@ -212,15 +222,29 @@ let pending;const access=()=>Date.now()<+get('exp')?get('at'):pending??=token({g
 const api=async(path,method='GET',again=true)=>{const r=await fetch('https://api.spotify.com/v1/me/player'+path,{method,headers:{Authorization:'Bearer '+await access()}});if(r.status==401&&again){set('exp',0);return api(path,method,false)}return r};
 const login=async()=>{const v=rnd(),st=rnd();set('v',v);set('st',st);const h=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v)));
 location.href='https://accounts.spotify.com/authorize?'+new URLSearchParams({client_id:get('cid'),response_type:'code',redirect_uri:uri,state:st,scope:'user-read-currently-playing user-modify-playback-state',code_challenge_method:'S256',code_challenge:b64(h)})};
-let timer,playing=false,wait=0;
+let timer,playing=false,wait=0,cur=null;
+// BPM: primero los que marcaste tú, luego los de Deezer. La consulta va en un marco aislado, sin acceso a la sesión de Spotify
+let memo={};try{memo=JSON.parse(get('bpm')||'{}')||{}}catch{}
+const keep=(id,v)=>{delete memo[id];memo[id]=Math.round(v*100)/100;const k=Object.keys(memo);if(k.length>300)delete memo[k[0]];set('bpm',JSON.stringify(memo))};
+const deezer=t=>new Promise(done=>{const f=document.createElement('iframe');f.hidden=true;f.setAttribute('sandbox','allow-scripts');
+f.srcdoc=`<script>let n=0;const j=u=>new Promise(r=>{const c='c'+n++,s=document.createElement('script'),x=setTimeout(()=>r(null),6000);window[c]=d=>{clearTimeout(x);r(d)};s.onerror=()=>r(null);s.src='https://api.deezer.com/'+u+(u.includes('?')?'&':'?')+'output=jsonp&callback='+c;document.head.append(s)});
+onmessage=async e=>{const t=e.data,out=b=>parent.postMessage({bpm:b},'*');if(t.isrc){const d=await j('track/isrc:'+encodeURIComponent(t.isrc));if(d&&d.bpm>0)return out(d.bpm)}
+const s=await j('search?limit=6&q='+encodeURIComponent('artist:"'+t.artist+'" track:"'+t.title+'"'));for(const x of((s&&s.data)||[]).filter(x=>Math.abs(x.duration-t.dur)<6).slice(0,4)){const d=await j('track/'+Number(x.id));if(d&&d.bpm>0)return out(d.bpm)}out(0)}<\/script>`;
+const end=v=>{clearTimeout(lim);removeEventListener('message',on);f.remove();done(v)},on=e=>{if(e.source!=f.contentWindow)return;const v=+e.data?.bpm;end(v>=30&&v<=300?v:0)},lim=setTimeout(()=>end(0),20000);
+addEventListener('message',on);f.onload=()=>f.contentWindow.postMessage(t,'*');document.body.append(f)});
+const tempo=async()=>{const t=cur;if(!t||!viz.beat)return;const ok=(v,src)=>{viz.set(v);say(Math.round(v)+' BPM ('+src+'). Da un toque en un golpe para calzar el compás.')};
+if(memo[t.id])return ok(memo[t.id],'guardado');say('Buscando los BPM de '+t.name+'…');
+const v=await deezer({isrc:t.external_ids?.isrc||'',title:t.name.replace(/ [-(\[].*$/,'').replace(/"/g,''),artist:(t.artists?.[0]?.name||'').replace(/"/g,''),dur:t.duration_ms/1000});
+if(cur?.id!=t.id||!viz.beat)return;if(v){keep(t.id,v);ok(v,'Deezer')}else say('No encontré los BPM de esta canción. Toca al ritmo cuatro veces y los recordaré.')};
+viz.onBeat=tempo;viz.onEdit=v=>{if(cur)keep(cur.id,v)};
 const view=on=>{$('link').hidden=on;$('off').hidden=!on;$('now').hidden=!on};
-const show=d=>{const t=d?.item;playing=!!d?.is_playing;$('title').textContent=t?t.name:'Nada sonando';$('who').textContent=t?(t.artists?.map(a=>a.name).join(', ')||t.show?.name||'')+' · Abrir en Spotify':'Pon una canción en Spotify';
+const show=d=>{const t=d?.item;playing=!!d?.is_playing;viz.hold=!!get('rt')&&!!cur&&!playing;const now=t?.id&&t.artists?t:null;if(now?.id!=cur?.id){cur=now;if(now)tempo()}else cur=now;$('title').textContent=t?t.name:'Nada sonando';$('who').textContent=t?(t.artists?.map(a=>a.name).join(', ')||t.show?.name||'')+' · Abrir en Spotify':'Pon una canción en Spotify';
 const u=t?.external_urls?.spotify;if(u?.startsWith('https://'))$('song').href=u;else $('song').removeAttribute('href');
 const im=(t?.album?.images||t?.images||[]).at(-2)?.url||(t?.album?.images||t?.images)?.[0]?.url;$('cover').hidden=!im;if(im&&$('cover').src!=im)$('cover').src=im;
 $('ic').setAttribute('d',playing?'M5 4h5v16H5zM14 4h5v16h-5z':'M6 4v16l14-8z');$('play').setAttribute('aria-label',playing?'Pausar':'Reproducir')};
-const off=()=>{clearTimeout(timer);for(const k of['at','rt','exp','v','st'])set(k);view(false)};
+const off=()=>{clearTimeout(timer);for(const k of['at','rt','exp','v','st'])set(k);cur=null;viz.hold=false;view(false)};
 const poll=async()=>{clearTimeout(timer);if(!get('rt'))return;let next=5000;
-try{if(!document.hidden&&Date.now()>wait){const r=await api('/currently-playing?additional_types=track,episode');if(r.status==204)show(null);else if(r.ok)show(await r.json());else if(r.status==429){next=(+r.headers.get('Retry-After')||30)*1000;wait=Date.now()+next}else if(r.status==403){say('Spotify no autorizó esta cuenta. Revisa que tenga Premium y esté agregada en User Management de tu app.');next=60000}}}
+try{if(!document.hidden&&Date.now()>wait){const r=await api('/currently-playing?additional_types=track,episode');if(r.status==204)show(null);else if(r.ok){const d=await r.json();show(d);if(d.is_playing&&d.item)next=Math.max(800,Math.min(5000,d.item.duration_ms-d.progress_ms+500))}else if(r.status==429){next=(+r.headers.get('Retry-After')||30)*1000;wait=Date.now()+next}else if(r.status==403){say('Spotify no autorizó esta cuenta. Revisa que tenga Premium y esté agregada en User Management de tu app.');next=60000}}}
 catch(e){if(e.dead){off();return say('La sesión de Spotify venció. Conéctalo de nuevo.')}next=15000}
 if(get('rt')){clearTimeout(timer);timer=setTimeout(poll,next)}};
 const act=async(p,m)=>{try{const r=await api(p,m);if(!r.ok)say(r.status==404?'Abre Spotify y pon una canción primero.':r.status==403?'Spotify no permitió esa acción. Los controles necesitan Premium.':'Spotify no respondió. Prueba de nuevo.');setTimeout(poll,700)}catch{say('No hay conexión con Spotify.')}};
@@ -234,7 +258,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()});
 (async()=>{const q=new URLSearchParams(location.search),code=q.get('code');
 if(code||q.get('error')){history.replaceState(null,'',uri);const good=q.get('state')&&q.get('state')==get('st'),v=get('v');set('st');set('v');
 if(!code||!good)say('No se completó la conexión con Spotify.');
-else try{await token({grant_type:'authorization_code',code,redirect_uri:uri,code_verifier:v});say('Spotify conectado. Toca Micrófono para que las partículas sigan el sonido.')}catch{say('Spotify rechazó la conexión. Revisa el Client ID y la Redirect URI.')}}
+else try{await token({grant_type:'authorization_code',code,redirect_uri:uri,code_verifier:v});say('Spotify conectado. Toca Audio del PC o Micrófono para que las partículas sigan el sonido.')}catch{say('Spotify rechazó la conexión. Revisa el Client ID y la Redirect URI.')}}
 if(get('rt')){view(true);show(null);poll()}})();
 }
 </script></body></html>
